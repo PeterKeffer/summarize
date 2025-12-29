@@ -1,6 +1,13 @@
 const REDDIT_HOSTS = new Set(['reddit.com', 'www.reddit.com', 'old.reddit.com', 'new.reddit.com'])
 const SHORT_REDDIT_HOST = 'redd.it'
 
+export interface RedditComment {
+  author: string
+  body: string
+  score: number
+  depth: number
+}
+
 export interface RedditPostData {
   title: string
   selftext: string
@@ -15,6 +22,7 @@ export interface RedditPostData {
   numComments: number
   score: number
   domain: string
+  comments: RedditComment[]
 }
 
 export function isRedditUrl(url: string): boolean {
@@ -117,6 +125,9 @@ export async function fetchRedditPost(
   }
 }
 
+const MAX_COMMENTS = 15
+const MAX_COMMENT_DEPTH = 3
+
 function parseRedditJsonResponse(json: unknown): RedditPostData | null {
   if (!Array.isArray(json) || json.length === 0) {
     return null
@@ -148,6 +159,8 @@ function parseRedditJsonResponse(json: unknown): RedditPostData | null {
     mediaUrl = media.reddit_video?.fallback_url ?? null
   }
 
+  const comments = parseCommentsListing(json[1])
+
   return {
     title: String(post.title ?? ''),
     selftext: String(post.selftext ?? ''),
@@ -162,6 +175,59 @@ function parseRedditJsonResponse(json: unknown): RedditPostData | null {
     numComments: Number(post.num_comments ?? 0),
     score: Number(post.score ?? 0),
     domain: String(post.domain ?? ''),
+    comments,
+  }
+}
+
+function parseCommentsListing(listing: unknown): RedditComment[] {
+  if (!listing || typeof listing !== 'object' || !('data' in listing)) {
+    return []
+  }
+
+  const listingData = listing as { data?: { children?: unknown[] } }
+  if (!Array.isArray(listingData.data?.children)) {
+    return []
+  }
+
+  const comments: RedditComment[] = []
+  collectComments(listingData.data.children, comments, 0)
+  return comments.slice(0, MAX_COMMENTS)
+}
+
+function collectComments(
+  children: unknown[],
+  result: RedditComment[],
+  depth: number
+): void {
+  if (depth > MAX_COMMENT_DEPTH || result.length >= MAX_COMMENTS) {
+    return
+  }
+
+  for (const child of children) {
+    if (result.length >= MAX_COMMENTS) break
+
+    if (!child || typeof child !== 'object') continue
+    const wrapper = child as { kind?: string; data?: Record<string, unknown> }
+
+    if (wrapper.kind !== 't1') continue
+
+    const data = wrapper.data
+    if (!data) continue
+
+    const author = String(data.author ?? '[deleted]')
+    const body = String(data.body ?? '').trim()
+    const score = Number(data.score ?? 0)
+
+    if (body && author !== 'AutoModerator' && !body.startsWith('[removed]') && !body.startsWith('[deleted]')) {
+      result.push({ author, body, score, depth })
+    }
+
+    if (data.replies && typeof data.replies === 'object') {
+      const replies = data.replies as { data?: { children?: unknown[] } }
+      if (Array.isArray(replies.data?.children)) {
+        collectComments(replies.data.children, result, depth + 1)
+      }
+    }
   }
 }
 
@@ -182,6 +248,26 @@ export function formatRedditPostContent(post: RedditPostData): string {
       lines.push(`[Gallery post - external link: ${post.url}]`)
     } else {
       lines.push(`Link: ${post.url}`)
+    }
+  }
+
+  if (post.comments.length > 0) {
+    lines.push('')
+    lines.push('---')
+    lines.push('')
+    lines.push('## Top Comments')
+    lines.push('')
+
+    for (const comment of post.comments) {
+      const indent = '  '.repeat(comment.depth)
+      const scoreLabel = comment.score !== 0 ? ` (${comment.score} points)` : ''
+      lines.push(`${indent}**u/${comment.author}**${scoreLabel}:`)
+
+      const bodyLines = comment.body.split('\n')
+      for (const bodyLine of bodyLines) {
+        lines.push(`${indent}${bodyLine}`)
+      }
+      lines.push('')
     }
   }
 

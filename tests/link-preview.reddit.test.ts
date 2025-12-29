@@ -100,6 +100,7 @@ describe('formatRedditPostContent', () => {
       numComments: 10,
       score: 100,
       domain: 'self.test',
+      comments: [],
     })
 
     expect(content).toContain('# Test Post')
@@ -122,6 +123,7 @@ describe('formatRedditPostContent', () => {
       numComments: 5,
       score: 50,
       domain: 'example.com',
+      comments: [],
     })
 
     expect(content).toContain('# Cool Link')
@@ -143,15 +145,46 @@ describe('formatRedditPostContent', () => {
       numComments: 20,
       score: 200,
       domain: 'v.redd.it',
+      comments: [],
     })
 
     expect(content).toContain('# Video Post')
     expect(content).toContain('[Video post - external link:')
   })
+
+  it('formats posts with comments', () => {
+    const content = formatRedditPostContent({
+      title: 'Discussion Post',
+      selftext: 'What do you think?',
+      author: 'op',
+      subreddit: 'askreddit',
+      url: 'https://reddit.com/r/askreddit/comments/xyz',
+      isVideo: false,
+      isSelf: true,
+      isGallery: false,
+      mediaUrl: null,
+      permalink: '/r/askreddit/comments/xyz',
+      numComments: 50,
+      score: 100,
+      domain: 'self.askreddit',
+      comments: [
+        { author: 'commenter1', body: 'Great question!', score: 42, depth: 0 },
+        { author: 'replier', body: 'I agree with this', score: 10, depth: 1 },
+        { author: 'commenter2', body: 'Another perspective here', score: 25, depth: 0 },
+      ],
+    })
+
+    expect(content).toContain('## Top Comments')
+    expect(content).toContain('**u/commenter1** (42 points)')
+    expect(content).toContain('Great question!')
+    expect(content).toContain('**u/replier** (10 points)')
+    expect(content).toContain('I agree with this')
+    expect(content).toContain('**u/commenter2** (25 points)')
+  })
 })
 
 describe('fetchRedditPost', () => {
-  it('fetches and parses Reddit JSON API response', async () => {
+  it('fetches and parses Reddit JSON API response with comments', async () => {
     const mockResponse = [
       {
         data: {
@@ -170,6 +203,44 @@ describe('fetchRedditPost', () => {
                 num_comments: 5,
                 score: 42,
                 domain: 'self.test',
+              },
+            },
+          ],
+        },
+      },
+      {
+        data: {
+          children: [
+            {
+              kind: 't1',
+              data: {
+                author: 'commenter1',
+                body: 'Great post!',
+                score: 10,
+                replies: '',
+              },
+            },
+            {
+              kind: 't1',
+              data: {
+                author: 'commenter2',
+                body: 'Thanks for sharing',
+                score: 5,
+                replies: {
+                  data: {
+                    children: [
+                      {
+                        kind: 't1',
+                        data: {
+                          author: 'replier',
+                          body: 'I agree',
+                          score: 2,
+                          replies: '',
+                        },
+                      },
+                    ],
+                  },
+                },
               },
             },
           ],
@@ -210,6 +281,11 @@ describe('fetchRedditPost', () => {
       numComments: 5,
       score: 42,
       domain: 'self.test',
+      comments: [
+        { author: 'commenter1', body: 'Great post!', score: 10, depth: 0 },
+        { author: 'commenter2', body: 'Thanks for sharing', score: 5, depth: 0 },
+        { author: 'replier', body: 'I agree', score: 2, depth: 1 },
+      ],
     })
   })
 
