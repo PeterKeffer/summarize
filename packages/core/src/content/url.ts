@@ -1,4 +1,5 @@
 import { isPodcastHost } from './link-preview/content/podcast-utils.js'
+import { isRedditPostUrl } from './link-preview/content/reddit-utils.js'
 import { isTwitterStatusUrl } from './link-preview/content/twitter-utils.js'
 
 export const isYouTubeUrl = (rawUrl: string): boolean => {
@@ -78,8 +79,12 @@ export function isDirectMediaUrl(url: string): boolean {
 
 export function shouldPreferUrlMode(url: string): boolean {
   return (
-    isYouTubeVideoUrl(url) || isTwitterStatusUrl(url) || isDirectMediaUrl(url) || isPodcastHost(url)
+    isYouTubeVideoUrl(url) ||
+    isTwitterStatusUrl(url) ||
+    isRedditPostUrl(url) ||
+    isDirectMediaUrl(url) ||
+    isPodcastHost(url)
   )
 }
 
-export { isTwitterStatusUrl, isPodcastHost }
+export { isTwitterStatusUrl, isPodcastHost, isRedditPostUrl }

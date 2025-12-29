@@ -18,7 +18,7 @@ export type FinishLineModel = {
 }
 
 export type ExtractDiagnosticsForFinishLine = {
-  strategy: 'bird' | 'firecrawl' | 'html' | 'nitter'
+  strategy: 'bird' | 'firecrawl' | 'html' | 'nitter' | 'reddit'
   firecrawl: { used: boolean }
   markdown: { used: boolean; provider: 'firecrawl' | 'llm' | null; notes?: string | null }
   transcript: { textProvided: boolean; provider: string | null }
@@ -488,6 +488,7 @@ export function buildExtractFinishLabel(args: {
   }
   if (strategy === 'bird') return `${base} via bird`
   if (strategy === 'nitter') return `${base} via nitter`
+  if (strategy === 'reddit') return `${base} via reddit`
 
   // Default: avoid noisy "via html"
   return base
@@ -500,6 +501,7 @@ export function buildSummaryFinishLabel(args: {
   const sources: string[] = []
   if (strategy === 'bird') sources.push('bird')
   if (strategy === 'nitter') sources.push('nitter')
+  if (strategy === 'reddit') sources.push('reddit')
   if (strategy === 'firecrawl' || args.extracted.diagnostics.firecrawl?.used) {
     sources.push('firecrawl')
   }

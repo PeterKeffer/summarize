@@ -39,7 +39,7 @@ export interface MarkdownDiagnostics {
 }
 
 export interface ContentFetchDiagnostics {
-  strategy: 'bird' | 'firecrawl' | 'html' | 'nitter'
+  strategy: 'bird' | 'firecrawl' | 'html' | 'nitter' | 'reddit'
   firecrawl: FirecrawlDiagnostics
   markdown: MarkdownDiagnostics
   transcript: TranscriptDiagnostics

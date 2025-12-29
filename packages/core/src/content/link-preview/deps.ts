@@ -25,6 +25,9 @@ export const ProgressKind = {
 
   BirdStart: 'bird-start',
   BirdDone: 'bird-done',
+
+  RedditStart: 'reddit-start',
+  RedditDone: 'reddit-done',
 } as const
 
 /** Public progress events emitted by link preview fetchers. */
@@ -107,6 +110,8 @@ export type LinkPreviewProgressEvent =
   | { kind: 'nitter-done'; url: string; ok: boolean; textBytes: number | null }
   | { kind: 'bird-start'; url: string }
   | { kind: 'bird-done'; url: string; ok: boolean; textBytes: number | null }
+  | { kind: 'reddit-start'; url: string }
+  | { kind: 'reddit-done'; url: string; ok: boolean; textBytes: number | null }
 
 export interface FirecrawlScrapeResult {
   markdown: string

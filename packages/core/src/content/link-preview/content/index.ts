@@ -10,6 +10,11 @@ import { buildResultFromHtmlDocument } from './html.js'
 import { extractApplePodcastIds, extractSpotifyEpisodeId } from './podcast-utils.js'
 import { extractReadabilityFromHtml } from './readability.js'
 import {
+  fetchRedditPost,
+  formatRedditPostContent,
+  isRedditPostUrl,
+} from './reddit-utils.js'
+import {
   isAnubisHtml,
   isBlockedTwitterContent,
   isTwitterStatusUrl,
@@ -173,6 +178,81 @@ export async function fetchLinkContent(
         transcript: transcriptDiagnostics,
       },
     })
+  }
+
+  if (isRedditPostUrl(url)) {
+    deps.onProgress?.({ kind: 'reddit-start', url })
+    const redditPost = await fetchRedditPost(url, deps.fetch, { timeoutMs })
+
+    if (redditPost) {
+      const postContent = formatRedditPostContent(redditPost)
+      deps.onProgress?.({
+        kind: 'reddit-done',
+        url,
+        ok: true,
+        textBytes: postContent.length,
+      })
+
+      let transcriptResolution: TranscriptResolution = {
+        text: null,
+        source: null,
+        diagnostics: {
+          cacheMode,
+          cacheStatus: cacheMode === 'bypass' ? 'bypassed' : 'unknown',
+          textProvided: false,
+          provider: null,
+          attemptedProviders: [],
+          notes: 'Reddit text post: no media to transcribe',
+        },
+      }
+
+      if (redditPost.isVideo && redditPost.mediaUrl) {
+        transcriptResolution = await resolveTranscriptForLink(url, null, deps, {
+          youtubeTranscriptMode,
+          cacheMode,
+        })
+      }
+
+      const transcriptDiagnostics = ensureTranscriptDiagnostics(
+        transcriptResolution,
+        cacheMode ?? 'default'
+      )
+      transcriptDiagnostics.notes = appendNote(
+        transcriptDiagnostics.notes,
+        'Reddit: fetched via JSON API'
+      )
+
+      return finalizeExtractedLinkContent({
+        url,
+        baseContent: selectBaseContent(postContent, transcriptResolution.text),
+        maxCharacters,
+        title: redditPost.title,
+        description: null,
+        siteName: 'Reddit',
+        transcriptResolution,
+        video: redditPost.isVideo && redditPost.mediaUrl ? { kind: 'direct', url: redditPost.mediaUrl } : null,
+        isVideoOnly: redditPost.isVideo && !redditPost.selftext,
+        diagnostics: {
+          strategy: 'reddit',
+          firecrawl: {
+            attempted: false,
+            used: false,
+            cacheMode,
+            cacheStatus: cacheMode === 'bypass' ? 'bypassed' : 'unknown',
+            notes: 'Reddit short-circuit skipped HTML/Firecrawl',
+          },
+          markdown: {
+            requested: markdownRequested,
+            used: false,
+            provider: null,
+            notes: 'Reddit JSON API provides markdown content',
+          },
+          transcript: transcriptDiagnostics,
+        },
+      })
+    }
+
+    deps.onProgress?.({ kind: 'reddit-done', url, ok: false, textBytes: null })
   }
 
   let firecrawlAttempted = false

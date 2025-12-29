@@ -1,9 +1,18 @@
 import { isWhisperCppReady } from '../../../transcription/whisper.js'
+import { isRedditPostUrl } from '../../link-preview/content/reddit-utils.js'
 import { isTwitterStatusUrl } from '../../link-preview/content/twitter-utils.js'
 import { normalizeTranscriptText } from '../normalize.js'
 import type { ProviderContext, ProviderFetchOptions, ProviderResult } from '../types.js'
 
 export const canHandle = (): boolean => true
+
+type MediaKind = 'twitter' | 'reddit'
+
+const getMediaKind = (url: string): MediaKind | null => {
+  if (isTwitterStatusUrl(url)) return 'twitter'
+  if (isRedditPostUrl(url)) return 'reddit'
+  return null
+}
 
 export const fetchTranscript = async (
   context: ProviderContext,
@@ -12,7 +21,8 @@ export const fetchTranscript = async (
   const attemptedProviders: ProviderResult['attemptedProviders'] = []
   const notes: string[] = []
 
-  if (!isTwitterStatusUrl(context.url)) {
+  const mediaKind = getMediaKind(context.url)
+  if (!mediaKind) {
     return {
       text: null,
       source: null,
@@ -26,7 +36,7 @@ export const fetchTranscript = async (
       text: null,
       source: null,
       attemptedProviders,
-      metadata: { provider: 'generic', kind: 'twitter', reason: 'missing_yt_dlp' },
+      metadata: { provider: 'generic', kind: mediaKind, reason: 'missing_yt_dlp' },
       notes: 'yt-dlp is not configured (set YT_DLP_PATH or ensure yt-dlp is on PATH)',
     }
   }
@@ -38,22 +48,29 @@ export const fetchTranscript = async (
       text: null,
       source: null,
       attemptedProviders,
-      metadata: { provider: 'generic', kind: 'twitter', reason: 'missing_transcription_keys' },
+      metadata: { provider: 'generic', kind: mediaKind, reason: 'missing_transcription_keys' },
       notes: 'Missing transcription provider (install whisper-cpp or set OPENAI_API_KEY/FAL_KEY)',
     }
   }
 
   attemptedProviders.push('yt-dlp')
 
-  const resolved = options.resolveTwitterCookies
-    ? await options.resolveTwitterCookies({ url: context.url })
-    : null
-  if (resolved?.warnings?.length) notes.push(...resolved.warnings)
-
   const extraArgs: string[] = []
-  if (resolved?.cookiesFromBrowser) {
-    extraArgs.push('--cookies-from-browser', resolved.cookiesFromBrowser)
-    if (resolved.source) notes.push(`Using X cookies from ${resolved.source}`)
+  let cookieSource: string | null = null
+
+  if (mediaKind === 'twitter') {
+    const resolved = options.resolveTwitterCookies
+      ? await options.resolveTwitterCookies({ url: context.url })
+      : null
+    if (resolved?.warnings?.length) notes.push(...resolved.warnings)
+
+    if (resolved?.cookiesFromBrowser) {
+      extraArgs.push('--cookies-from-browser', resolved.cookiesFromBrowser)
+      if (resolved.source) {
+        notes.push(`Using X cookies from ${resolved.source}`)
+        cookieSource = resolved.source
+      }
+    }
   }
 
   const mod = await import('./youtube/yt-dlp.js')
@@ -77,9 +94,9 @@ export const fetchTranscript = async (
       attemptedProviders,
       metadata: {
         provider: 'generic',
-        kind: 'twitter',
+        kind: mediaKind,
         transcriptionProvider: ytdlpResult.provider,
-        cookieSource: resolved?.source ?? null,
+        ...(cookieSource ? { cookieSource } : {}),
       },
       notes: notes.length > 0 ? notes.join('; ') : null,
     }
@@ -95,7 +112,7 @@ export const fetchTranscript = async (
     attemptedProviders,
     metadata: {
       provider: 'generic',
-      kind: 'twitter',
+      kind: mediaKind,
       reason: ytdlpResult.error ? 'yt_dlp_failed' : 'no_transcript',
       transcriptionProvider: ytdlpResult.provider,
     },
